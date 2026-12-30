@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barcode label sheets that line up</title>
+<meta name="description" content="Print barcode labels from a product CSV. Fix drifting sheets, start on any sticker, choose your text size and catch duplicate barcodes. Files stay in your browser.">
+<style>
+:root{--ink:#17201c;--sub:#56635d;--line:#cfd8d3;--bg:#f3f6f4;--card:#fff;--go:#12603f;--warn:#8a4b00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header,main{max-width:1180px;margin:auto;padding:16px}
+h1{font-size:28px;line-height:1.2;margin:16px 0 6px}h2{font-size:17px;margin:0 0 10px}
+header p{margin:0;color:var(--sub);max-width:65ch}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+label{display:block;margin:8px 0;font-size:14px}label.c{display:flex;gap:8px;align-items:center}
+input:not([type=checkbox]),select{width:100%;padding:8px;font:inherit;border:1px solid #8b9a92;border-radius:5px;background:#fff;color:inherit}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+button{font:inherit;padding:9px 14px;border:1px solid var(--go);border-radius:5px;background:#fff;color:var(--go);cursor:pointer}
+button.main{background:var(--go);color:#fff;font-weight:600}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+small,.note{color:var(--sub);font-size:13px}
+#msg p{margin:6px 0;font-size:14px}.warn{color:var(--warn)}
+#map{display:grid;gap:2px;width:150px;margin:8px 0}
+#map button{padding:0;height:12px;min-width:0;border:1px solid #9aa8a1;border-radius:2px;background:#dfeee6}
+#map button.used{background:#fff}#map button.at{background:var(--go)}
+.wrap{overflow:auto;max-height:260px}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}td input{width:64px!important;padding:3px!important}
+#pages{overflow:auto}.sheet{background:#fff;display:block;box-shadow:0 0 0 1px var(--line);margin-bottom:12px}
+@media screen{.sheet{width:100%;height:auto;max-width:700px}}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+footer{max-width:1180px;margin:auto;padding:0 16px 32px;color:var(--sub);font-size:13px}footer a{color:var(--go)}
+@media print{body{background:#fff}header,.ui{display:none!important}main{display:block;max-width:none;padding:0;margin:0}#out,#pages{border:0;padding:0;margin:0;overflow:visible}.sheet{box-shadow:none;margin:0;max-width:none;break-after:page}.sheet:last-child{break-after:auto}}
+</style>
+<style id="pageStyle"></style>
+</head>
+<body>
+<header>
+<h1>Barcode label sheets that line up</h1>
+<p>Load a product CSV, choose your sticker sheet, and print. Your file stays in this browser and is not uploaded.</p>
+</header>
+<main>
+<div class="ui">
+<section><h2>Products</h2>
+<label>CSV file<input id="file" type="file" accept=".csv,.tsv,.txt"></label>
+<small>Works with a Shopify product export, or any list with a Barcode or SKU column. A Quantity column sets the number of labels, so purchase order lists work too.</small>
+<p><button id="sample">Try sample products</button></p>
+<div id="msg" role="status"></div>
+</section>
+<section><h2>Sticker sheet</h2>
+<label>Sheet<select id="sheet"></select></label>
+<div class="note">Click the first unused sticker:</div>
+<div id="map"></div>
+</section>
+<section><h2>Label text</h2>
+<label class="c"><input type="checkbox" id="sTitle" checked>Product name</label>
+<label class="c"><input type="checkbox" id="sSku" checked>SKU</label>
+<label class="c"><input type="checkbox" id="sPrice" checked>Price</label>
+<div class="two">
+<label>Text size (pt)<input id="fs" type="number" min="4" max="24" step="0.5" value="7"></label>
+<label>Price size (pt)<input id="ps" type="number" min="4" max="36" step="0.5" value="10"></label>
+</div>
+<label>Currency symbol<input id="cur" value="$" maxlength="4"></label>
+</section>
+<section><h2>Fix alignment</h2>
+<p class="note">Print the test page at 100% scale and measure both lines. Enter what your ruler shows. This removes the drift that grows down the page.</p>
+<button id="test">Print test page</button>
+<div class="two">
+<label>Across line (mm)<input id="mx" type="number" min="140" max="160" step="0.1" value="150"></label>
+<label>Down line (mm)<input id="my" type="number" min="190" max="210" step="0.1" value="200"></label>
+<label>Move right (mm)<input id="ox" type="number" min="-20" max="20" step="0.1" value="0"></label>
+<label>Move down (mm)<input id="oy" type="number" min="-20" max="20" step="0.1" value="0"></label>
+</div>
+</section>
+</div>
+<div>
+<section class="ui"><h2>Quantities</h2><div class="wrap" id="table"><span class="note">Load a file to see your products.</span></div>
+<p><button class="main" id="print" disabled>Print labels</button> <span id="count" class="note"></span></p>
+<small>In the print window, set scale to 100% and margins to None. Print on plain paper first.</small></section>
+<section id="out"><h2 class="ui">Preview</h2><div id="pages"></div></section>
+</div>
+</main>
+<footer class="ui">
+<p>Something wrong, or a sheet missing? <a href="https://github.com/sironeko1703iphone/sironeko1703iphone.github.io/issues">Report it on GitHub</a> (posts there are public).</p>
+<p>Privacy: your products never leave this browser. To see if the tool is useful, it adds one to a visit count and a print count, once per browser, using <a href="https://abacus.jasoncameron.dev/">Abacus</a>. Abacus can see your IP address, as with any website. Add <code>?nocount</code> to this page's address to turn that off.</p>
+<p>Not affiliated with or endorsed by Avery or Shopify. Sheet names only show which layouts fit.</p>
+</footer>
+<script src="core.js"></script>
+<script>
+const C = LabelCore, $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+let items = [], start = 0, isSample = false;
+function count(what) { // public site only; sends no product data
+  if (!location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('nocount')) return;
+  try { if (localStorage['counted-' + what]) return; localStorage['counted-' + what] = 1; } catch { return; }
+  fetch('https://abacus.jasoncameron.dev/hit/label-sheet-check-7f3a/' + what, { credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true }).catch(() => {});
+}
+const KEYS = ['sheet', 'fs', 'ps', 'cur', 'mx', 'my', 'ox', 'oy'];
+for (const k in C.SHEETS) $('sheet').add(new Option(C.SHEETS[k].name, k));
+try { const s = JSON.parse(localStorage.labelSettings || '{}'); KEYS.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch {}
+if (!$('sheet').value) $('sheet').selectedIndex = 0;
+
+const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+const num = (id, d) => { const n = $(id).valueAsNumber; return Number.isFinite(n) ? Math.min(+$(id).max, Math.max(+$(id).min, n)) : d; };
+const cal = () => ({ sx: 150 / num('mx', 150), sy: 200 / num('my', 200), ox: num('ox', 0), oy: num('oy', 0) });
+const ctx = document.createElement('canvas').getContext('2d');
+function fit(t, mm, size) { // shorten with an ellipsis so text never leaves the sticker
+  ctx.font = `${size * 10}px Arial`;
+  const w = s => ctx.measureText(s).width / 10;
+  if (w(t) <= mm) return t;
+  while (t && w(t + '…') > mm) t = t.slice(0, -1);
+  return t + '…';
+}
+function newPage(p) {
+  $('pageStyle').textContent = `@page{size:${p[0]}mm ${p[1]}mm;margin:0}@media print{.sheet{width:${p[0]}mm;height:${p[1]}mm}}`;
+  return el('svg', { class: 'sheet', viewBox: `0 0 ${p[0]} ${p[1]}`, 'font-family': 'Arial, sans-serif' });
+}
+function draw(svg, it, s, pos, c, warn) {
+  const w = s.w * c.sx, h = s.h * c.sy, pad = Math.min(1.5, h * 0.08), g = el('g', { transform: `translate(${pos.x} ${pos.y})` });
+  const fs = num('fs', 7) * 0.3528, ps = num('ps', 10) * 0.3528, code = it.barcode || it.sku;
+  let y = pad;
+  const text = (t, x, yy, size, anchor, max, bold) => g.append(el('text', { x, y: yy, 'font-size': size, 'text-anchor': anchor, ...(bold && { 'font-weight': 700 }) }, fit(t, max * (bold ? 0.92 : 1), size)));
+  if ($('sTitle').checked && it.title) { text(it.title + (it.variant ? ' - ' + it.variant : ''), w / 2, y + fs * 0.85, fs, 'middle', w - 2 * pad); y += fs * 1.15; }
+  const sku = $('sSku').checked && it.sku, price = $('sPrice').checked && it.price;
+  const bottom = Math.max(sku ? fs : 0, price ? ps : 0) * 1.1;
+  if (price) text($('cur').value + it.price, w - pad, h - pad - ps * 0.15, ps, 'end', sku ? w * 0.45 : w - 2 * pad, true);
+  if (sku) text(it.sku, pad, h - pad - fs * 0.15, fs, 'start', price ? w * 0.48 : w - 2 * pad);
+  const digits = fs * 1.05, bh = h - pad - y - bottom - digits;
+  let e = null;
+  try { e = C.encode(code); } catch { warn.bad.add(code || it.title || '(blank)'); }
+  if (e) {
+    const mod = Math.min(0.5, (w - 1) / (e.bits.length + 2 * e.quiet)), x0 = (w - mod * e.bits.length) / 2;
+    if (mod < 0.19) warn.thin.add(code);
+    if (bh < 4) warn.short = true;
+    if (bh > 0) {
+      let d = ''; for (const m of e.bits.matchAll(/1+/g)) d += `M${(x0 + m.index * mod).toFixed(4)} ${y.toFixed(3)}h${(m[0].length * mod).toFixed(4)}v${bh.toFixed(3)}h-${(m[0].length * mod).toFixed(4)}z`;
+      g.append(el('path', { d, 'shape-rendering': 'crispEdges' }));
+      text(code, w / 2, y + bh + fs * 0.9, fs, 'middle', w - 2 * pad);
+    }
+  }
+  svg.append(g);
+}
+function map() {
+  const s = C.SHEETS[$('sheet').value]; if (start >= s.cols * s.rows) start = 0;
+  $('map').style.gridTemplateColumns = `repeat(${s.cols},1fr)`;
+  $('map').replaceChildren(...Array.from({ length: s.cols * s.rows }, (_, i) => {
+    const b = document.createElement('button'); b.className = i < start ? 'used' : i === start ? 'at' : '';
+    b.setAttribute('aria-label', `Start at sticker ${i + 1}`); b.onclick = () => { start = i; render(); $('map').children[i].focus(); }; return b;
+  }));
+}
+function render() {
+  map();
+  const s = C.SHEETS[$('sheet').value], c = cal(), list = items.flatMap(it => Array(it.qty).fill(it));
+  const warn = { bad: new Set(), thin: new Set(), short: false }, LIMIT = 5000;
+  const over = list.length > LIMIT; if (over) list.length = LIMIT;
+  const pages = [];
+  C.place(s, list.length, start, c).forEach((p, i) => { (pages[p.page] ||= newPage(s.page)); draw(pages[p.page], list[i], s, p, c, warn); });
+  $('pages').replaceChildren(...pages);
+  $('count').textContent = list.length ? `${list.length} labels on ${pages.length} sheet${pages.length > 1 ? 's' : ''}` : '';
+  $('print').disabled = !list.length;
+  const k = C.check(items), out = [], show = a => a.slice(0, 5).join(', ') + (a.length > 5 ? ` and ${a.length - 5} more` : '');
+  if (items.length) out.push([`${items.length} products loaded.`]);
+  if (k.duplicates.length) out.push([`Same barcode on different products: ${show(k.duplicates.map(d => d[0]))}. Scanning these will find more than one product.`, 1]);
+  if (k.excel.length) out.push([`${k.excel.length} barcodes were shortened by a spreadsheet (like 4.9E+12). Export the file again without opening it.`, 1]);
+  if (k.missing.length) out.push([`${k.missing.length} products have no barcode. Their SKU is used instead.`, 1]);
+  if (warn.bad.size) out.push([`Cannot make a barcode for: ${show([...warn.bad])}. Use English letters, numbers and symbols.`, 1]);
+  if (warn.thin.size) out.push([`Too long for this sticker and may not scan: ${show([...warn.thin])}. Choose a wider sticker or a shorter code.`, 1]);
+  if (warn.short) out.push(['The bars are very short. Use smaller text or hide a line.', 1]);
+  if (over) out.push([`Only the first ${LIMIT} labels are shown. Split your file to print the rest.`, 1]);
+  say(out);
+  try { localStorage.labelSettings = JSON.stringify(Object.fromEntries(KEYS.map(k => [k, $(k).value]))); } catch {}
+}
+function say(a) { $('msg').replaceChildren(...a.map(([t, w]) => { const p = document.createElement('p'); p.textContent = t; if (w) p.className = 'warn'; return p; })); }
+function table() {
+  const t = document.createElement('table'); t.innerHTML = '<thead><tr><th>Product</th><th>Barcode</th><th>Labels</th></tr></thead>';
+  const b = t.createTBody();
+  items.forEach(it => { const r = b.insertRow(); r.insertCell().textContent = it.title + (it.variant ? ' - ' + it.variant : ''); r.insertCell().textContent = it.barcode || it.sku;
+    const i = document.createElement('input'); i.type = 'number'; i.min = 0; i.max = 5000; i.value = it.qty; i.setAttribute('aria-label', 'Labels for ' + (it.title || it.sku));
+    i.onchange = () => { it.qty = Math.min(5000, Math.max(0, parseInt(i.value, 10) || 0)); i.value = it.qty; render(); }; r.insertCell().append(i); });
+  $('table').replaceChildren(t);
+}
+function load(text) {
+  try { const n = C.toItems(C.parseCSV(text)); if (!n.length) throw new Error('No products found in this file.'); items = n; table(); render(); }
+  catch (e) { say([[e.message, 1]]); }
+}
+$('file').onchange = async e => { const f = e.target.files[0]; if (f) { isSample = false; load(await f.text()); } };
+$('sample').onclick = () => { isSample = true; load('Title,SKU,Barcode,Price,Quantity\nMerino Yarn - Sea Green,YRN-MER-014,4901234567894,18.50,3\nBeeswax Candle,CND-BW-02,036000291452,12.00,2\nHandmade Ceramic Mug with Speckled Glaze,MUG-SPK-11,10023344,32.00,2\nSilver Ring size 7,RNG-S7,10023344,65.00,1'); };
+['sheet', 'sTitle', 'sSku', 'sPrice', 'fs', 'ps', 'cur', 'mx', 'my', 'ox', 'oy'].forEach(id => $(id).addEventListener('change', render));
+$('print').onclick = () => { render(); if (!isSample) count('print'); print(); };
+$('test').onclick = () => {
+  const s = C.SHEETS[$('sheet').value], v = newPage(s.page), l = (x1, y1, x2, y2) => v.append(el('line', { x1, y1, x2, y2, stroke: '#000', 'stroke-width': 0.25 }));
+  l(30, 40, 180, 40); l(30, 37, 30, 43); l(180, 37, 180, 43); l(30, 60, 30, 260); l(27, 60, 33, 60); l(27, 260, 33, 260);
+  v.append(el('text', { x: 40, y: 35, 'font-size': 5 }, 'Across: should be 150 mm'), el('text', { x: 40, y: 160, 'font-size': 5 }, 'Down: should be 200 mm'));
+  $('pages').replaceChildren(v); addEventListener('afterprint', render, { once: true }); print();
+};
+render();
+count('visit');
+</script>
+</body>
+</html>

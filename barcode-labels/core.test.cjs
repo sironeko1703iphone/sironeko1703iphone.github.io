@@ -1,0 +1,9 @@
+const t=require('node:test'),a=require('node:assert');require('./core.js');const C=LabelCore;
+t('csv quotes, newline, BOM, semicolon',()=>{a.deepEqual(C.parseCSV('\uFEFFa,b\r\n"x, ""y""\nz",2\r\n\r\n'),[['a','b'],['x, "y"\nz','2']]);a.deepEqual(C.parseCSV('a;b\n1;2'),[['a','b'],['1','2']])});
+t('shopify export fills titles, skips image rows',()=>{const r=C.toItems(C.parseCSV("Handle,Title,Option1 Value,Variant SKU,Variant Price,Variant Barcode,Variant Inventory Qty\ntee,Tee,S,T-S,10.00,'0123,4\ntee,,M,T-M,10.00,,-2\ntee,,,,,,\nmug,Mug,Default Title,MUG,5,99,"));a.equal(r.length,3);a.equal(r[1].title,'Tee');a.equal(r[1].variant,'M');a.equal(r[0].barcode,'0123');a.deepEqual(r.map(x=>x.qty),[4,0,1]);a.equal(r[2].variant,'')});
+t('column without barcode or sku is rejected',()=>a.throws(()=>C.toItems([['Title'],['x']])));
+t('warnings',()=>{const k=C.check([{barcode:'1',sku:''},{barcode:'1',sku:'z'},{barcode:'',sku:'q'},{barcode:'4.90123E+12',sku:''}]);a.equal(k.duplicates.length,1);a.deepEqual(k.missing,[2]);a.deepEqual(k.excel,[3])});
+t('code choice',()=>{a.equal(C.encode('4901234567894').type,'EAN/UPC');a.equal(C.encode('036000291452').type,'EAN/UPC');a.equal(C.encode('4901234567890').type,'Code 128');a.throws(()=>C.encode('あ'));a.throws(()=>C.encode(''))});
+t('all code128 patterns: 11 modules, unique',()=>{const s=new Set();for(let c=32;c<127;c++){const b=C.code128(String.fromCharCode(c));a.equal(b.length,46);s.add(b)}a.equal(s.size,95)});
+t('sheets fit on page; start and drift',()=>{for(const s of Object.values(C.SHEETS)){a.ok(s.left+(s.cols-1)*s.dx+s.w<=s.page[0]);a.ok(s.top+(s.rows-1)*s.dy+s.h<=s.page[1]);a.ok(s.dx>=s.w&&s.dy>=s.h)}
+const s=C.SHEETS.a5160,p=C.place(s,3,28,{sx:1,sy:200/198,ox:1,oy:2});a.deepEqual(p.map(x=>x.page),[0,0,1]);a.ok(Math.abs(p[0].y-((12.7+9*25.4)*200/198+2))<1e-9);a.ok(Math.abs(p[2].x-5.7625)<1e-9)});
